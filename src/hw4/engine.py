@@ -38,10 +38,16 @@ class Engine:
 
 class VLLMEngine(Engine):
     def __init__(self, model: str, dtype: str = "float32", tp: int = 2, max_model_len: int = 4096,
-                 gpu_mem: float = 0.90, lora_path: Optional[str] = None, chat_kwargs: Optional[dict] = None):
+                 gpu_mem: float = 0.90, lora_path: Optional[str] = None, chat_kwargs: Optional[dict] = None,
+                 attention: Optional[str] = None):
         from vllm import LLM
         kw = dict(model=model, dtype=dtype, tensor_parallel_size=tp, max_model_len=max_model_len,
                   gpu_memory_utilization=gpu_mem, enable_prefix_caching=True, seed=0)
+        # The default Triton attention kernel needs more shared memory than a T4 has for
+        # float32 with Gemma's head size 256; FlexAttention picks smaller blocks.
+        attention = attention or ("FLEX_ATTENTION" if dtype == "float32" else None)
+        if attention:
+            kw["attention_config"] = {"backend": attention}
         if _is_multimodal(model):
             kw["limit_mm_per_prompt"] = {"image": 0}  # text only, skip the vision tower memory
         if lora_path:
@@ -146,12 +152,38 @@ def _free():
         pass
 
 
-def load_engine(name: str, backend: str = "vllm", **kw) -> Engine:
+def load_engine(name: str, backend: str = "auto", **kw) -> Engine:
+    """backend: "vllm", "hf" or "auto" (try vLLM float32 -> vLLM float16 -> transformers float32).
+
+    In "auto" mode every candidate must pass `sanity_check`; the first that works is returned.
+    """
     model = MODELS.get(name, name)
     if backend == "vllm":
         return VLLMEngine(model, **kw)
-    kw.pop("tp", None); kw.pop("max_model_len", None); kw.pop("gpu_mem", None)
-    return HFEngine(model, **kw)
+    if backend == "hf":
+        for k in ("tp", "max_model_len", "gpu_mem", "attention"):
+            kw.pop(k, None)
+        return HFEngine(model, **kw)
+    tries = [("vllm", dict(dtype="float32")), ("vllm", dict(dtype="float16")), ("hf", dict(dtype="float32"))]
+    if kw.get("dtype") == "float16":  # e.g. Qwen3 teacher: float16 is safe, try it first
+        tries = [tries[1], tries[0], tries[2]]
+    errors = []
+    for be, over in tries:
+        eng = None
+        try:
+            print(f"[load_engine] trying {be} {over}")
+            eng = load_engine(name, backend=be, **{**kw, **over})
+            sanity_check(eng)
+            print(f"[load_engine] using {be} {over}")
+            eng.config = (be, over)
+            return eng
+        except Exception as e:  # noqa: BLE001 - we report all failures below
+            errors.append(f"{be} {over}: {type(e).__name__}: {str(e)[:300]}")
+            print("[load_engine] failed:", errors[-1])
+            if eng is not None:
+                eng.close()
+            _free()
+    raise RuntimeError("no working engine:\n" + "\n".join(errors))
 
 
 def sanity_check(engine: Engine) -> None:
