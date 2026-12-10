@@ -17,7 +17,16 @@ def data_dir() -> str:
     for d in (os.environ.get("HW4_DATA"), KAGGLE_DIR, str(REPO_ROOT / "data" / "raw"), "."):
         if d and os.path.exists(os.path.join(d, "train.csv")):
             return d
-    raise FileNotFoundError("train.csv not found; set HW4_DATA")
+    # Kaggle mounts inputs under different layouts (/kaggle/input/<slug>, /kaggle/input/competitions/<slug>, ...)
+    import glob
+    for f in sorted(glob.glob("/kaggle/input/**/train.csv", recursive=True)):
+        d = os.path.dirname(f)
+        if os.path.exists(os.path.join(d, "sample_submission.csv")):
+            return d
+    found = glob.glob("/kaggle/input/*") + glob.glob("/kaggle/input/*/*")
+    raise FileNotFoundError(
+        "train.csv not found. Add the competition data (Add Input -> Competitions). "
+        f"/kaggle/input contains: {found[:20]}")
 
 
 def load(name: str) -> pd.DataFrame:
