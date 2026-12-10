@@ -1,0 +1,9 @@
+pandas
+vllm            # inference (Kaggle T4 x2)
+transformers    # fallback inference / training
+peft
+unsloth         # LoRA fine-tuning on T4
+trl
+datasets
+huggingface_hub
+pytest
