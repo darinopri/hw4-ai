@@ -16,9 +16,14 @@ src/hw4/
   pipeline.py   solve a dataframe, self-consistency voting
   evaluate.py   accuracy per skill, error analysis against typical_errors
   data.py       loading, fixed validation split, few-shot selection
+  synth.py      our own generator of synthetic problems (training data only)
+  sft.py        keeps teacher solutions whose code gives the reference answer
 data/val_ids.txt   fixed validation split (306 rows of train.csv, stratified by skill)
 notebooks/
-  01_prompting.ipynb   strategies x models on validation + first submission
+  01_prompting.ipynb               strategies x models on validation + first submission
+  02_teacher_data.ipynb            Qwen3-4B writes code solutions for pool + synthetic problems
+  03_sft_lora.ipynb                Unsloth QLoRA on MamayLM, push adapter + merged model to HF
+  04_finetuned_eval_submit.ipynb   fine-tuned model on validation, final submission
 tests/              CPU tests for parsing / formatting / execution
 ```
 

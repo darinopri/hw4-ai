@@ -42,7 +42,7 @@ class VLLMEngine(Engine):
         from vllm import LLM
         kw = dict(model=model, dtype=dtype, tensor_parallel_size=tp, max_model_len=max_model_len,
                   gpu_memory_utilization=gpu_mem, enable_prefix_caching=True, seed=0)
-        if "gemma" in model.lower() or "mamay" in model.lower():
+        if _is_multimodal(model):
             kw["limit_mm_per_prompt"] = {"image": 0}  # text only, skip the vision tower memory
         if lora_path:
             kw.update(enable_lora=True, max_lora_rank=64)
@@ -126,6 +126,15 @@ class HFEngine(Engine):
     def close(self):
         del self.model
         _free()
+
+
+def _is_multimodal(model: str) -> bool:
+    try:
+        from transformers import AutoConfig
+        archs = AutoConfig.from_pretrained(model).architectures or []
+        return any("ConditionalGeneration" in a for a in archs)
+    except Exception:
+        return "gemma" in model.lower() or "mamay" in model.lower()
 
 
 def _free():

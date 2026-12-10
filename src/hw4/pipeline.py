@@ -55,7 +55,8 @@ def build_convs(df: pd.DataFrame, strategy: str, pool: Optional[pd.DataFrame] = 
 
 def solve(df: pd.DataFrame, engine: Engine, strategy: str, n: int = 1, temperature: float = 0.0,
           max_tokens: Optional[int] = None, pool: Optional[pd.DataFrame] = None,
-          exemplar_fn: Optional[Callable] = None, workers: int = 8) -> pd.DataFrame:
+          exemplar_fn: Optional[Callable] = None, workers: int = 8,
+          keep_all: bool = False) -> pd.DataFrame:
     code = strategy in prompts.CODE_STRATEGIES
     convs = build_convs(df, strategy, pool, exemplar_fn=exemplar_fn)
     cfg = GenConfig(max_tokens=max_tokens or (512 if code else 1024),
@@ -80,6 +81,8 @@ def solve(df: pd.DataFrame, engine: Engine, strategy: str, n: int = 1, temperatu
     res["status"] = [ps[0][1] if ps else "none" for ps in per_row]
     res["samples"] = [json.dumps([p[0] for p in ps], ensure_ascii=False) for ps in per_row]
     res["completion"] = [ts[0] for ts in outs]
+    if keep_all:
+        res["completions"] = [json.dumps(ts, ensure_ascii=False) for ts in outs]
     if "answer" in res:
         res["correct"] = res["pred"] == res["answer"]
     return res
