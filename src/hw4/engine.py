@@ -46,7 +46,10 @@ class VLLMEngine(Engine):
         # The default Triton attention kernel needs more shared memory than a T4 has for
         # float32 with Gemma's head size 256; FlexAttention picks smaller blocks.
         attention = attention or ("FLEX_ATTENTION" if dtype == "float32" else None)
-        if attention:
+        if attention == "FLEX_ATTENTION":
+            # 16x16 tiles keep a float32 head-256 tile set under the T4's 64 KB of shared memory
+            kw["attention_config"] = {"backend": attention, "flex_attn_block_m": 16, "flex_attn_block_n": 16}
+        elif attention:
             kw["attention_config"] = {"backend": attention}
         if _is_multimodal(model):
             kw["limit_mm_per_prompt"] = {"image": 0}  # text only, skip the vision tower memory
@@ -85,8 +88,8 @@ class VLLMEngine(Engine):
 class HFEngine(Engine):
     """Slow but dependable fallback with plain transformers."""
 
-    def __init__(self, model: str, dtype: str = "float32", batch_size: int = 16, lora_path: Optional[str] = None,
-                 chat_kwargs: Optional[dict] = None):
+    def __init__(self, model: str, dtype: str = "float32", batch_size: int = 32, lora_path: Optional[str] = None,
+                 chat_kwargs: Optional[dict] = None, token_budget: int = 24000):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
@@ -105,29 +108,60 @@ class HFEngine(Engine):
             from peft import PeftModel
             self.model = PeftModel.from_pretrained(self.model, lora_path).eval()
         self.bs = batch_size
+        self.token_budget = token_budget  # (prompt + new tokens) x batch; ~6.5 GB of float32 KV cache for Gemma-3-4B
         self.chat_kwargs = chat_kwargs or {}
 
     def generate(self, convs, cfg):
+        """Length-sorted batches under a token budget; a batch that runs out of memory is split in half."""
         from tqdm.auto import tqdm
         torch = self.torch
         torch.manual_seed(cfg.seed)
         texts = [self.tok.apply_chat_template(c, tokenize=False, add_generation_prompt=True, **self.chat_kwargs)
                  for c in convs]
-        res: List[List[str]] = []
-        for i in tqdm(range(0, len(texts), self.bs)):
-            batch = texts[i:i + self.bs]
-            enc = self.tok(batch, return_tensors="pt", padding=True, add_special_tokens=False).to(self.model.device)
-            gen_kw = dict(max_new_tokens=cfg.max_tokens, num_return_sequences=cfg.n,
-                          pad_token_id=self.tok.pad_token_id)
-            if cfg.temperature > 0:
-                gen_kw.update(do_sample=True, temperature=cfg.temperature, top_p=cfg.top_p)
-            else:
-                gen_kw.update(do_sample=False)
-            with torch.no_grad():
-                out = self.model.generate(**enc, **gen_kw)
-            dec = self.tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
-            res += [dec[j * cfg.n:(j + 1) * cfg.n] for j in range(len(batch))]
+        lens = [len(self.tok(t, add_special_tokens=False)["input_ids"]) for t in texts]
+        order = sorted(range(len(texts)), key=lambda i: -lens[i])
+        budget = self.token_budget // max(1, cfg.n)
+        batches, cur = [], []
+        for i in order:
+            if cur and (len(cur) + 1) * (lens[cur[0]] + cfg.max_tokens) > budget or len(cur) >= self.bs:
+                batches.append(cur); cur = []
+            cur.append(i)
+        if cur:
+            batches.append(cur)
+        res: List[Optional[List[str]]] = [None] * len(texts)
+        bar = tqdm(total=len(texts))
+        stack = list(reversed(batches))
+        while stack:
+            idx = stack.pop()
+            try:
+                outs = self._run([texts[i] for i in idx], cfg)
+            except torch.cuda.OutOfMemoryError:
+                torch.cuda.empty_cache()
+                if len(idx) == 1:
+                    outs = [[""] * cfg.n]
+                else:
+                    h = len(idx) // 2
+                    stack += [idx[h:], idx[:h]]
+                    continue
+            for i, o in zip(idx, outs):
+                res[i] = o
+            bar.update(len(idx))
+        bar.close()
         return res
+
+    def _run(self, batch, cfg):
+        torch = self.torch
+        enc = self.tok(batch, return_tensors="pt", padding=True, add_special_tokens=False).to(self.model.device)
+        gen_kw = dict(max_new_tokens=cfg.max_tokens, num_return_sequences=cfg.n, pad_token_id=self.tok.pad_token_id)
+        if cfg.temperature > 0:
+            gen_kw.update(do_sample=True, temperature=cfg.temperature, top_p=cfg.top_p)
+        else:
+            gen_kw.update(do_sample=False)
+        with torch.no_grad():
+            out = self.model.generate(**enc, **gen_kw)
+        dec = self.tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+        del out, enc
+        return [dec[j * cfg.n:(j + 1) * cfg.n] for j in range(len(batch))]
 
     def close(self):
         del self.model
