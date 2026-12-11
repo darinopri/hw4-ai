@@ -46,3 +46,8 @@ def test_train_answers_roundtrip():
     tr = data.load("train")
     for r in tr.itertuples():
         assert format_value(parse_number(r.answer), r.statement) == r.answer
+
+
+def test_float_fraction_and_forgotten_answer():
+    assert executor.run_code("answer = Fraction(6) * 100 / Fraction(0.6)")[0] == "1000"
+    assert executor.run_code("used = 231 + 41\nremaining = 742 - used")[0] == "470"
