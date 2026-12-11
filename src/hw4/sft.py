@@ -44,3 +44,25 @@ def to_jsonl(df: pd.DataFrame, path: str) -> None:
         for r in df.itertuples():
             f.write(json.dumps({"id": r.id, "skill": r.skill, "source": getattr(r, "source", ""),
                                 "messages": to_messages(r.statement, r.completion)}, ensure_ascii=False) + "\n")
+
+
+def load_exemplars(path: str) -> dict:
+    """skill -> list of (statement, verified teacher code) from a sft_*.jsonl file (training pool only)."""
+    by_skill: dict = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            user = r["messages"][-2]["content"]
+            statement = user.split("Задача: ", 1)[-1]
+            by_skill.setdefault(r["skill"], []).append((statement, r["messages"][-1]["content"]))
+    return by_skill
+
+
+def skill_exemplar_fn(by_skill: dict, k: int = 3):
+    """For pipeline.solve(exemplar_fn=...): k same-skill solved examples, deterministic per problem id."""
+    def fn(row):
+        cands = [e for e in by_skill.get(row["skill"], []) if e[0] != row["statement"]]
+        rng = random.Random(row["id"])
+        picked = rng.sample(cands, min(k, len(cands)))
+        return picked or None  # None -> the generic hand-written examples
+    return fn
