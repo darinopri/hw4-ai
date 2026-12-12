@@ -106,7 +106,7 @@ class HFEngine(Engine):
         self.model = cls.from_pretrained(model, torch_dtype=td, device_map="auto").eval()
         if lora_path:
             from peft import PeftModel
-            self.model = PeftModel.from_pretrained(self.model, lora_path).eval()
+            self.model = PeftModel.from_pretrained(self.model, lora_path).merge_and_unload().eval()
         self.bs = batch_size
         self.token_budget = token_budget  # (prompt + new tokens) x batch; ~6.5 GB of float32 KV cache for Gemma-3-4B
         self.chat_kwargs = chat_kwargs or {}
