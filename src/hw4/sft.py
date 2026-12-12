@@ -58,11 +58,11 @@ def load_exemplars(path: str) -> dict:
     return by_skill
 
 
-def skill_exemplar_fn(by_skill: dict, k: int = 3):
+def skill_exemplar_fn(by_skill: dict, k: int = 3, seed=None):
     """For pipeline.solve(exemplar_fn=...): k same-skill solved examples, deterministic per problem id."""
     def fn(row):
         cands = [e for e in by_skill.get(row["skill"], []) if e[0] != row["statement"]]
-        rng = random.Random(row["id"])
+        rng = random.Random(row["id"] if seed is None else f"{seed}:{row['id']}")
         picked = rng.sample(cands, min(k, len(cands)))
         return picked or None  # None -> the generic hand-written examples
     return fn
