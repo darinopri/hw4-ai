@@ -1,5 +1,8 @@
 # HW4 · Ukrainian School Math with Small LLMs (UCU AI 2026)
 
+Report: `report.md`, published with GitHub Pages from the course template
+(`index.html`, `assets/`, `.github/` are the unchanged template files).
+
 Kaggle: <https://www.kaggle.com/competitions/ukrainian-school-math-slm-hw4-ucu-ai-2026>
 
 Goal: make `google/gemma-3-4b-it` or `INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0`
@@ -25,6 +28,8 @@ notebooks/
   03_sft_lora.ipynb                Unsloth QLoRA on MamayLM, push adapter + merged model to HF
   04_finetuned_eval_submit.ipynb   fine-tuned model on validation, final submission
 tests/              CPU tests for parsing / formatting / execution
+results/            validation predictions of every run (val_<model>_<strategy>.csv)
+scripts/            ensemble.py (majority vote), make_report_figures.py (images/ for the report)
 ```
 
 ## Run on Kaggle
