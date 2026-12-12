@@ -89,7 +89,7 @@ class HFEngine(Engine):
     """Slow but dependable fallback with plain transformers."""
 
     def __init__(self, model: str, dtype: str = "float32", batch_size: int = 32, lora_path: Optional[str] = None,
-                 chat_kwargs: Optional[dict] = None, token_budget: int = 24000):
+                 chat_kwargs: Optional[dict] = None, token_budget: int = 24000, quant: Optional[str] = None):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
@@ -103,10 +103,16 @@ class HFEngine(Engine):
             cls = Gemma3ForConditionalGeneration if "gemma" in model.lower() or "mamay" in model.lower() else AutoModelForCausalLM
         except ImportError:
             cls = AutoModelForCausalLM
-        self.model = cls.from_pretrained(model, torch_dtype=td, device_map="auto").eval()
+        load_kw = dict(torch_dtype=td, device_map="auto")
+        if quant == "4bit":  # fits one 16 GB GPU (P100 / single T4); compute stays float32
+            from transformers import BitsAndBytesConfig
+            load_kw["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float32)
+        self.model = cls.from_pretrained(model, **load_kw).eval()
         if lora_path:
             from peft import PeftModel
-            self.model = PeftModel.from_pretrained(self.model, lora_path).merge_and_unload().eval()
+            self.model = PeftModel.from_pretrained(self.model, lora_path)
+            self.model = (self.model if quant else self.model.merge_and_unload()).eval()
         self.bs = batch_size
         self.token_budget = token_budget  # (prompt + new tokens) x batch; ~6.5 GB of float32 KV cache for Gemma-3-4B
         self.chat_kwargs = chat_kwargs or {}
