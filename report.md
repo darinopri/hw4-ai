@@ -63,7 +63,7 @@ shared memory, float16 для Gemma 3 vLLM забороняє через чис�
 | CoT + 5 same-skill answers | 79.4 | 82.0 |
 | Python code, zero-shot | 82.4 | 74.2 |
 | Python code + 5 examples | 92.5 | 93.8 |
-| Python code + 5 examples, виправлені приклади й виконавець | 96.1 | — |
+| Python code + 5 examples, виправлені приклади й виконавець | 96.1 | 97.4 |
 | Python + 3 same-skill examples (`pot_skill`) | **98.4** | 97.4 |
 | `pot2_skill` (+ довідка) | TODO | — |
 | Файнтюн MamayLM, zero-shot code | — | TODO |
