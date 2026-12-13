@@ -47,7 +47,7 @@ shared memory, float16 для Gemma 3 vLLM забороняє через чис�
 | Дані | розв'язки Qwen3-4B (non-thinking, 4 семпли, T=0.7) для train без валідації + 29×150 власних синтетичних задач; залишено лише розв'язки, чий код дає правильну відповідь |
 | Метод | Unsloth QLoRA (4-bit), LoRA r=16, α=16, attention + MLP, loss лише на відповіді |
 | Тренування | 2 епохи, lr 2e-4, batch 8 × grad. accum. 2, max len 1024, 1×T4, ~2 год, train loss 0.079 |
-| Модель | TODO: посилання https://huggingface.co/dananopri/mamaylm-4b-ukr-math-pot-lora |
+| Модель | [dananopri/mamaylm-4b-ukr-math-pot-lora](https://huggingface.co/dananopri/mamaylm-4b-ukr-math-pot-lora) |
 
 <!-- Опиши своїми словами, як генерувалась синтетика (hw4/synth.py), як фільтрувались розв'язки вчителя
 і чому формат — код. -->
