@@ -64,7 +64,7 @@ shared memory, float16 для Gemma 3 vLLM забороняє через чис�
 | Python code, zero-shot | 82.4 | 74.2 |
 | Python code + 5 examples | 92.5 | 93.8 |
 | Python code + 5 examples, виправлені приклади й виконавець | 96.1 | — |
-| Python + 3 same-skill examples (`pot_skill`) | **98.4** | — |
+| Python + 3 same-skill examples (`pot_skill`) | **98.4** | 97.4 |
 | `pot2_skill` (+ довідка) | TODO | — |
 | Файнтюн MamayLM, zero-shot code | — | TODO |
 
@@ -75,6 +75,8 @@ shared memory, float16 для Gemma 3 vLLM забороняє через чис�
 | MamayLM CoT | TODO |
 | Gemma `pot_skill` | 0.97097 |
 | TODO | TODO |
+
+Підсумок на лідерборді після завершення змагання: **0.97352**, 76 місце.
 
 <!-- Фінальні 2 сабміти, які ти обрала на Kaggle, і чому. -->
 
